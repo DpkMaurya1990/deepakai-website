@@ -41,7 +41,14 @@
     .progress-bar { height:4px; background:#1E2D45; border-radius:2px; margin-bottom:32px; }
     .progress-fill { height:100%; background:#1E7FFF; border-radius:2px; transition:width 0.4s ease; }
     .day-row { display:grid; grid-template-columns:110px 1fr 1fr 120px; gap:10px; align-items:center; margin-bottom:8px; }
-    @media(max-width:640px){ .day-row { grid-template-columns:80px 1fr 1fr; } .day-closed-col { display:none; } }
+    @media(max-width:640px){
+      .day-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:"day closed" "open close"; row-gap:6px; margin-bottom:14px; }
+      .day-row > :nth-child(1) { grid-area:day; }
+      .day-row > :nth-child(2) { grid-area:open; }
+      .day-row > :nth-child(3) { grid-area:close; }
+      .day-row > :nth-child(4) { grid-area:closed; justify-self:end; }
+      .day-row .form-input { min-width:0; }
+    }
     select.form-input { color:#fff; background-color:#0D1526; }
     select.form-input option { background-color:#111827; color:#fff; }
     select.form-input option:disabled { color:#64748B; }
@@ -266,6 +273,7 @@
         </div>
         <div id="faq-container"></div>
         <button type="button" id="add-faq-btn" class="btn-outline mt-3 text-sm">+ Add Another FAQ</button>
+        <p id="faq-limit-note" class="text-muted text-sm mt-3" style="display:none;">You can add up to 30 FAQs.</p>
       </div>
 
       <!-- S5: Services -->
@@ -281,6 +289,7 @@
         </div>
         <div id="service-container"></div>
         <button type="button" id="add-service-btn" class="btn-outline mt-3 text-sm">+ Add Another Service</button>
+        <p id="service-limit-note" class="text-muted text-sm mt-3" style="display:none;">You can add up to 30 services.</p>
       </div>
 
       <!-- S6: Plan -->
@@ -377,7 +386,7 @@
         </div>
       </div>
 
-      <div id="form-error" class="note-box mb-6" style="display:none;border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.05);color:#FCA5A5;"></div>
+      <div id="form-error" role="alert" class="note-box mb-6" style="display:none;border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.05);color:#FCA5A5;"></div>
 
       <div class="text-center">
         <button type="submit" id="submit-btn" class="btn-green btn-green-lg px-12">
@@ -454,6 +463,7 @@ var faqCount = 0;
 var serviceCount = 0;
 var days    = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 var dayKeys = ['mon','tue','wed','thu','fri','sat','sun'];
+var MAX_ROWS = 30;
 
 // ── Business Hours ────────────────────────────────────────────
 var hoursContainer = document.getElementById('hours-container');
@@ -481,29 +491,40 @@ function toggleDay(key, isClosed) {
   c.style.opacity = isClosed ? '0.3' : '1';
 }
 
+// ── Row limit (FAQs / Services) ───────────────────────────────
+function updateRowLimit(rowSelector, btnId, noteId) {
+  var atMax = document.querySelectorAll(rowSelector).length >= MAX_ROWS;
+  document.getElementById(btnId).style.display = atMax ? 'none' : '';
+  document.getElementById(noteId).style.display = atMax ? 'block' : 'none';
+}
+
 // ── FAQ Rows ──────────────────────────────────────────────────
 function addFaqRow() {
+  if (document.querySelectorAll('.faq-q').length >= MAX_ROWS) return;
   faqCount++;
   var div = document.createElement('div');
   div.className = 'faq-row';
   div.innerHTML =
-    '<input type="text" class="form-input text-sm faq-q" placeholder="e.g. What are your timings?">' +
-    '<input type="text" class="form-input text-sm faq-a" placeholder="e.g. We are open 10AM to 8PM daily">';
+    '<input type="text" class="form-input text-sm faq-q" maxlength="1000" placeholder="e.g. What are your timings?">' +
+    '<input type="text" class="form-input text-sm faq-a" maxlength="1000" placeholder="e.g. We are open 10AM to 8PM daily">';
   document.getElementById('faq-container').appendChild(div);
+  updateRowLimit('.faq-q', 'add-faq-btn', 'faq-limit-note');
 }
 for (var i = 0; i < 5; i++) addFaqRow();
 document.getElementById('add-faq-btn').addEventListener('click', function() { addFaqRow(); });
 
 // ── Service Rows ──────────────────────────────────────────────
 function addServiceRow() {
+  if (document.querySelectorAll('.svc-name').length >= MAX_ROWS) return;
   serviceCount++;
   var div = document.createElement('div');
   div.className = 'service-row';
   div.innerHTML =
-    '<input type="text" class="form-input text-sm svc-name" placeholder="e.g. Consultation">' +
-    '<input type="text" class="form-input text-sm svc-price" placeholder="e.g. 500">' +
-    '<input type="text" class="form-input text-sm svc-notes" placeholder="e.g. 30 mins">';
+    '<input type="text" class="form-input text-sm svc-name" maxlength="1000" placeholder="e.g. Consultation">' +
+    '<input type="text" class="form-input text-sm svc-price" maxlength="1000" placeholder="e.g. 500">' +
+    '<input type="text" class="form-input text-sm svc-notes" maxlength="1000" placeholder="e.g. 30 mins">';
   document.getElementById('service-container').appendChild(div);
+  updateRowLimit('.svc-name', 'add-service-btn', 'service-limit-note');
 }
 for (var j = 0; j < 3; j++) addServiceRow();
 document.getElementById('add-service-btn').addEventListener('click', function() { addServiceRow(); });
@@ -554,19 +575,126 @@ document.getElementById('menu-btn').addEventListener('click', function() {
   m.style.display = m.style.display === 'none' ? 'block' : 'none';
 });
 
+// ── Submit helpers ────────────────────────────────────────────
+var submitting = false;
+
+function setSubmitting(on) {
+  submitting = on;
+  document.getElementById('submit-text').style.display = on ? 'none' : 'inline';
+  document.getElementById('submit-loading').style.display = on ? 'inline' : 'none';
+  document.getElementById('submit-btn').disabled = on;
+}
+
+function showSubmitError(msg, scrollTarget, withWhatsApp) {
+  var errEl = document.getElementById('form-error');
+  errEl.textContent = msg;
+  if (withWhatsApp) {
+    var waLink = document.createElement('a');
+    waLink.href = 'https://wa.me/919999517081';
+    waLink.target = '_blank';
+    waLink.rel = 'noopener';
+    waLink.textContent = 'WhatsApp us: +91 99995 17081';
+    waLink.style.color = '#1E7FFF';
+    waLink.style.textDecoration = 'underline';
+    waLink.style.display = 'block';
+    waLink.style.marginTop = '6px';
+    errEl.appendChild(waLink);
+  }
+  errEl.style.display = 'block';
+  (scrollTarget || errEl).scrollIntoView({ behavior:'smooth', block:'center' });
+}
+
+// ── 422 field highlight ───────────────────────────────────────
+var serverHighlighted = [];
+
+function clearServerHighlights() {
+  serverHighlighted.forEach(function(el) { el.style.borderColor = ''; });
+  serverHighlighted = [];
+  document.getElementById('plan-error').style.display = 'none';
+  document.getElementById('lang-error').style.display = 'none';
+}
+
+function highlight422(detail, faqRowMap, svcRowMap) {
+  if (!Array.isArray(detail)) return null;
+  var form = document.getElementById('onboarding-form');
+  var targets = [];
+
+  function mark(el) {
+    if (!el) return;
+    el.style.borderColor = '#EF4444';
+    serverHighlighted.push(el);
+    targets.push(el);
+  }
+  function showErr(id) {
+    var el = document.getElementById(id);
+    el.style.display = 'block';
+    targets.push(el);
+  }
+
+  detail.forEach(function(item) {
+    if (!item || !Array.isArray(item.loc)) return;
+    var loc = item.loc.slice();
+    if (loc[0] === 'body') loc.shift();
+    var field = loc[0];
+
+    if (field === 'selected_plan') { showErr('plan-error'); return; }
+    if (field === 'language_preference') { showErr('lang-error'); return; }
+
+    if (field === 'business_hours') {
+      var day = loc[1];
+      if (dayKeys.indexOf(day) === -1) return;
+      if (loc[2] !== 'close') mark(document.getElementById('open-' + day));
+      if (loc[2] !== 'open')  mark(document.getElementById('close-' + day));
+      return;
+    }
+
+    if (field === 'faqs' || field === 'services') {
+      var map  = field === 'faqs' ? faqRowMap : svcRowMap;
+      var keys = field === 'faqs' ? ['question','answer'] : ['name','price','notes'];
+      var n = loc[1];
+      if (typeof n !== 'number' || n % 1 !== 0 || n < 0 || n >= map.length) return;
+      var row = map[n];
+      mark(keys.indexOf(loc[2]) !== -1 ? row[loc[2]] : row[keys[0]]);
+      return;
+    }
+
+    if (typeof field !== 'string') return;
+    var el = document.getElementById(field);
+    if (el && form.contains(el) && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) mark(el);
+  });
+
+  var first = null;
+  targets.forEach(function(el) {
+    if (!first || (first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING)) first = el;
+  });
+  return first;
+}
+
 // ── Form Submit ───────────────────────────────────────────────
 document.getElementById('onboarding-form').addEventListener('submit', function(e) {
   e.preventDefault();
+  if (submitting) return;
+  clearServerHighlights();
 
   var required = ['business_name','business_type','owner_name','city','full_address',
                   'bot_phone','bot_number_active','bot_number_new',
                   'admin_phone','admin_whatsapp_type','client_signature_name'];
   var valid = true;
+  var missingEls = [];
 
   required.forEach(function(id) {
     var el = document.getElementById(id);
-    if (!el.value.trim()) { el.style.borderColor = '#EF4444'; valid = false; }
+    if (!el.value.trim()) { el.style.borderColor = '#EF4444'; valid = false; missingEls.push(el); }
     else { el.style.borderColor = ''; }
+  });
+
+  dayKeys.forEach(function(key) {
+    var isClosed = document.getElementById('closed-' + key).checked;
+    ['open-', 'close-'].forEach(function(prefix) {
+      var el = document.getElementById(prefix + key);
+      if (!isClosed && !/^\d{2}:\d{2}$/.test(el.value)) { el.style.borderColor = '#EF4444'; valid = false; missingEls.push(el); }
+      else { el.style.borderColor = ''; }
+    });
   });
 
   if (!selectedPlan) { document.getElementById('plan-error').style.display = 'block'; valid = false; }
@@ -576,7 +704,18 @@ document.getElementById('onboarding-form').addEventListener('submit', function(e
     var errEl = document.getElementById('form-error');
     errEl.textContent = '⚠️ Please fill in all required fields before submitting.';
     errEl.style.display = 'block';
-    document.getElementById('onboarding-form').querySelector('[style*="EF4444"]').scrollIntoView({ behavior:'smooth', block:'center' });
+    var scrollEl = null;
+    missingEls.forEach(function(el) {
+      if (!scrollEl || (scrollEl.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING)) scrollEl = el;
+    });
+    if (!scrollEl) {
+      var planErrEl = document.getElementById('plan-error');
+      var langErrEl = document.getElementById('lang-error');
+      if (planErrEl.style.display === 'block') scrollEl = planErrEl;
+      else if (langErrEl.style.display === 'block') scrollEl = langErrEl;
+      else scrollEl = errEl;
+    }
+    scrollEl.scrollIntoView({ behavior:'smooth', block:'center' });
     return;
   }
   document.getElementById('form-error').style.display = 'none';
@@ -586,28 +725,34 @@ document.getElementById('onboarding-form').addEventListener('submit', function(e
   dayKeys.forEach(function(key) {
     var isClosed = document.getElementById('closed-' + key).checked;
     businessHours[key] = isClosed ? null : {
-      open:  document.getElementById('open-' + key).value  || '10:00',
-      close: document.getElementById('close-' + key).value || '21:00'
+      open:  document.getElementById('open-' + key).value,
+      close: document.getElementById('close-' + key).value
     };
   });
 
   // Collect FAQs
   var faqs = [];
+  var faqRowMap = [];
   var faqQEls = document.querySelectorAll('.faq-q');
   var faqAEls = document.querySelectorAll('.faq-a');
   faqQEls.forEach(function(q, idx) {
-    if (q.value.trim() && faqAEls[idx].value.trim())
+    if (q.value.trim() && faqAEls[idx].value.trim()) {
       faqs.push({ question: q.value.trim(), answer: faqAEls[idx].value.trim() });
+      faqRowMap.push({ question: q, answer: faqAEls[idx] });
+    }
   });
 
   // Collect Services
   var services = [];
+  var svcRowMap = [];
   var svcNameEls  = document.querySelectorAll('.svc-name');
   var svcPriceEls = document.querySelectorAll('.svc-price');
   var svcNoteEls  = document.querySelectorAll('.svc-notes');
   svcNameEls.forEach(function(n, idx) {
-    if (n.value.trim())
+    if (n.value.trim()) {
       services.push({ name: n.value.trim(), price: svcPriceEls[idx].value.trim(), notes: svcNoteEls[idx].value.trim() });
+      svcRowMap.push({ name: n, price: svcPriceEls[idx], notes: svcNoteEls[idx] });
+    }
   });
 
   var payload = {
@@ -632,9 +777,15 @@ document.getElementById('onboarding-form').addEventListener('submit', function(e
     submission_date:       document.getElementById('submission_date').value,
   };
 
-  document.getElementById('submit-text').style.display = 'none';
-  document.getElementById('submit-loading').style.display = 'inline';
-  document.getElementById('submit-btn').disabled = true;
+  var formErrEl = document.getElementById('form-error');
+  formErrEl.style.display = 'none';
+  formErrEl.textContent = '';
+
+  setSubmitting(true);
+
+  var MSG_TOO_LONG = 'Your form is too long. Please shorten some answers and try again.';
+  var MSG_GENERIC  = 'Something went wrong. Please try again in a few minutes or message us on WhatsApp.';
+  var MSG_CHECK    = 'Please check your details and try again.';
 
   fetch(API_URL, {
     method: 'POST',
@@ -642,20 +793,45 @@ document.getElementById('onboarding-form').addEventListener('submit', function(e
     body: JSON.stringify(payload)
   })
   .then(function(res) {
-    if (res.ok) {
+    if (res.status === 200) {
       document.getElementById('onboarding-form').style.display = 'none';
       document.getElementById('success-screen').style.display = 'block';
       document.getElementById('progress-fill').style.width = '100%';
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else { throw new Error('Server error'); }
+      return;
+    }
+    if (res.status === 422) {
+      return res.json().then(function(body) {
+        var first = null;
+        try { first = highlight422(body && body.detail, faqRowMap, svcRowMap); } catch (err) { first = null; }
+        showSubmitError(MSG_CHECK, first);
+        setSubmitting(false);
+      }, function() {
+        showSubmitError(MSG_CHECK);
+        setSubmitting(false);
+      });
+    }
+    if (res.status === 429) {
+      return res.json().then(function(body) {
+        var detail = body && body.detail;
+        if (typeof detail === 'string' && detail.trim()) showSubmitError(detail);
+        else showSubmitError(MSG_GENERIC, null, true);
+        setSubmitting(false);
+      }, function() {
+        showSubmitError(MSG_GENERIC, null, true);
+        setSubmitting(false);
+      });
+    }
+    if (res.status === 413) {
+      showSubmitError(MSG_TOO_LONG);
+    } else {
+      showSubmitError(MSG_GENERIC, null, true);
+    }
+    setSubmitting(false);
   })
   .catch(function() {
-    var errEl = document.getElementById('form-error');
-    errEl.textContent = '⚠️ Submission failed. Please try again or WhatsApp us at +91 99995 17081.';
-    errEl.style.display = 'block';
-    document.getElementById('submit-text').style.display = 'inline';
-    document.getElementById('submit-loading').style.display = 'none';
-    document.getElementById('submit-btn').disabled = false;
+    showSubmitError(MSG_GENERIC, null, true);
+    setSubmitting(false);
   });
 });
 </script>
